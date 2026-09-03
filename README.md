@@ -1,27 +1,38 @@
 # code-sommelier
 
-**Real static analysis, read back as tasting notes by a critic who has seen
-things.**
+Static analysis of a git repository, reported as a wine tasting card.
 
-> **Work in progress.** The tool runs, is tested, and does what the sections
-> below describe. It is not finished. The scoring model, the tasting material
-> and the output are all still moving, so numbers and wording will change
-> between commits. See [Status](#status) for what is built and what is not.
+> **Work in progress.** The tool runs and is tested. It is not finished. The
+> scoring model, the tasting material and the output are still changing, so
+> numbers and wording will change between commits. See [Status](#status).
 
-Point `sommelier` at a git repository and it measures age, file sizes, nesting
-depth, dependency health, commit history, and everything that got committed by
-accident. It reads those findings back as a wine tasting card, with total
-conviction and a number at the end.
+## Install
 
-Every sentence on the card is generated from a measurement, and no sentence
-survives that cannot print the number behind it. `--sober` prints the numbers
-and keeps its opinions to itself.
+```bash
+pipx install git+https://github.com/MithrilBytes/code-sommelier
+```
 
-The score took the longest to get right. It runs to 100 across six bands, and
-**you cannot reach 90 by not being bad**: below 90 the tool deducts for defects,
-and at 90 every gate has to be met at once. A repository it cannot read is
-refused a number rather than handed a flattering one. A repository that hides
-its history scores lower for hiding it.
+Python 3.11 or newer. No runtime dependencies.
+
+## Use
+
+```bash
+sommelier taste ./some-repo
+```
+
+`taste` is the only command. `PATH` defaults to the current directory.
+
+| Flag | Effect |
+|---|---|
+| `--json` | full metrics and judgement as JSON |
+| `--sober` | plain metrics table, no tasting notes |
+| `--seed N` | override the seeded line selection |
+
+Line selection is seeded on the repository name, so the same repository
+produces the same card.
+
+Exit code 0 for any completed tasting, including bare directories and
+repositories with no commits. Exit code 1 if the path cannot be read.
 
 ## The card
 
@@ -57,33 +68,6 @@ Verdict      8 of 8 dimensions were measured. They give 60 points. Below
 Pairing      Pairs with a second opinion, which the sommelier does not offer.
 ```
 
-## Install
-
-```bash
-pipx install git+https://github.com/MithrilBytes/code-sommelier
-```
-
-## Use
-
-```bash
-sommelier taste ./some-repo
-```
-
-`taste` is the only verb. Three flags change what comes out:
-
-| Flag | Effect |
-|---|---|
-| `--json` | full metrics, machine readable, no jokes |
-| `--sober` | the plain metrics table, for the humourless |
-| `--seed N` | override the seeded selection, for anyone demanding a second opinion |
-
-Line selection is seeded on the repository name, so the same repository always
-receives the same tasting. Pass `--seed` to force a different selection.
-
-Exit code 0 covers any completed tasting, including bare directories and
-repositories with no commits. Exit code 1 means the path could not be read, and
-prints a single line saying so. Failures are never reported as a traceback.
-
 ## What it measures
 
 | Course | Metric |
@@ -95,122 +79,82 @@ prints a single line saying so. Failures are never reported as a traceback.
 | Structure | dependency counts per ecosystem, manifest against lockfile |
 | Finish | commit count, fix ratio, longest silence, bus factor |
 
-Complexity is measured by proxy: maximum indentation depth, and function length
-found by per language regex. Real cyclomatic complexity would require a parser
-for each language, which would mean taking on dependencies. Both numbers are
-labelled as proxies wherever they appear, and `--sober` prints them raw.
+Indentation depth and function length are proxies for complexity, not
+cyclomatic complexity. `--sober` prints them raw.
 
 The file inventory comes from `git ls-files --cached --others
---exclude-standard`, so gitignored build output is left out of the body,
-largest file, nesting depth and marker density, while work that is written but
-not yet committed is counted. Vendored directories are pruned separately, which
-catches a `node_modules` in a repository that never told git to ignore it. The
-sediment course is a different question and keeps its own committed-only view,
-because an uncommitted local virtualenv is untidy rather than a sin. `--sober`
-and `--json` report which inventory was used, and the card says so in a footnote
-whenever git could not answer and the counts fell back to a filesystem walk.
+--exclude-standard`, so ignored build output is excluded and uncommitted work
+is included. Vendored directories are pruned separately. The sediment course
+uses a committed-only view instead. `--sober` and `--json` report which
+inventory was used, and the card notes it when git was unavailable and the
+counts came from a filesystem walk.
 
-The tool completes on any directory of code, whatever language it is written in
-and whatever condition it has been left in. Absent input is treated as a finding
-rather than an error, so a repository lacking a README, a dependency manifest, a
-recognised language or a git history still produces a full card and exits 0.
+Missing input is reported as a finding rather than an error. A repository
+lacking a README, a dependency manifest, a recognised language or a git history
+still produces a card and exits 0.
 
 ## The score
 
-The number is on a hundred point scale with six bands, narrower at the top.
+One hundred point scale, six bands.
 
 | Band | Meaning |
 |---|---|
-| 96 to 100 | Exemplary. Every gate, plus evidence of sustained care. |
-| 90 to 95 | Outstanding. All positive gates met. |
-| 80 to 89 | Sound. No serious defect, no demonstrated craft either. |
-| 70 to 79 | Average. Working, with noticeable deficiencies. |
-| 60 to 69 | Below average. Several defects, or one severe one. |
-| 50 to 59 | Unacceptable. |
-| no score | Nothing to taste. Stated as a refusal, with a reason. |
+| 96 to 100 | Exemplary |
+| 90 to 95 | Outstanding |
+| 80 to 89 | Sound |
+| 70 to 79 | Average |
+| 60 to 69 | Below average |
+| 50 to 59 | Unacceptable |
+| no score | Refused, with a reason |
 
-**You cannot reach 90 by not being bad.** Below 90 the tool runs a deduction
-system. At 90 and above it switches to positive evidence: a repository enters
-the band by meeting every gate at once, and each gate costs the author real
-effort. Tests that exist. A README past a length floor and a licence beside it.
-A `.gitignore`, no committed secrets, no operating system cruft. A manifest
-with a lockfile against every dependency it declares. Complete history, more
-than one author, and a commit cadence that has not gone dormant. Missing any
-one of them caps the repository at 89, however clean the rest of it is.
+Below 90 the score is a deduction from defects. Reaching 90 additionally
+requires passing every gate: tests present, README above a length floor,
+licence present, `.gitignore` present, no committed secrets or operating system
+cruft, a lockfile covering declared dependencies, complete history, more than
+one author, and a commit cadence that is not dormant. Failing any gate caps the
+score at 89.
 
-The score is computed over eight dimensions: documentation, hygiene, testing,
-structure, body, markers, history and authorship. **A dimension whose inputs
-were never measured is dropped from the denominator**, and the denominator is
-printed beside the number on the card and in `--sober`. Every dropped dimension
-also adds a fixed weight to the deduction, and every gate fails when its
-evidence is absent rather than passing by default. Together those two rules
-make the score monotone in the information available: withholding a measurement
-can lower a score and can never raise one. A shallow clone scores at or below
-the full clone, which under the previous formula it did not.
+The score covers eight dimensions: documentation, hygiene, testing, structure,
+body, markers, history and authorship. A dimension whose inputs were not
+measured is dropped from the denominator, which is printed beside the score.
+Dropped dimensions also add to the deduction, and gates fail when their
+evidence is absent. A shallow clone therefore scores at or below a full clone.
 
-An analyzer that stopped at the time budget counts as a measurement that did
-not happen, not as a measurement that found nothing. Its dimensions leave the
-denominator and the gates that read it fail, so a run too short to reach the
-committed key cannot report a clean tree, and a log read that stopped after the
-recent commits cannot report a lively project. A walk that never finished is
-refused a number rather than given one.
+An analyzer that stopped at the time budget counts as not measured rather than
+as measuring nothing.
 
-A repository the tool cannot read is refused rather than ranked. No source
-files, or fewer than half the source files attributable to any language, and
-the card prints the reason and no number. A tree of `.gitignore` templates is
-not scored above a text editor.
-
-## Design rules
-
-1. Measurement and comedy never share a file. `collect.py` returns data,
-   `judge.py` applies thresholds, `voice.py` turns findings into lines, and
-   every template string lives in `lines.py`. Anything written for effect
-   belongs in `lines.py` and is rejected in review anywhere else.
-2. Zero runtime dependencies. Python 3.11 or newer, standard library only.
-3. Em-dashes and en-dashes are banned throughout the repository, covering code,
-   comments, documentation and generated output. `tests/test_style.py` fails
-   the build on either character.
-4. Deterministic output, seeded on the repository name.
-5. Every threshold lives in the `BANDS` table in `judge.py` and nowhere else.
+A repository with no source files, or with fewer than half its source files
+attributable to a language, is refused a score. The card prints the reason.
 
 ## Develop
 
 ```bash
 python -m unittest discover -s tests -t .
-```
-
-The suite uses `unittest` from the standard library, so the zero dependency
-rule applies to the tests as well. Type checking is the second gate:
-
-```bash
 mypy --strict sommelier tests
 ```
 
+Tests use `unittest` from the standard library. CI runs both gates on Python
+3.11, 3.12 and 3.13.
+
 ## Contributing
 
-New tasting lines are the most useful contribution. Each one must:
+Tasting lines live in `sommelier/lines.py`. Each must:
 
 - cite a metric, using only the facts its finding key provides in
-  `judge.KEY_FACTS`. A line that cannot print its number beside the sentence
-  gets cut.
-- read correctly when spoken once. Anything needing a second pass to parse
-  stays out of the cellar.
+  `judge.KEY_FACTS`
 - survive `tests/test_style.py`, which rejects em-dashes, en-dashes, emoji,
-  exclamation marks, and any template citing a number that was never measured.
+  exclamation marks, and any template citing a number that was never measured
 
-The register is documented at the top of `lines.py`. The short version is that
-the sommelier states everything as fact, stays inside the repository he is
-tasting, and rates the best code he has ever seen as "Adequate."
+Every finding key needs at least three lines.
 
-Every finding key needs at least three lines so that a course does not repeat
-itself between runs. Where the material is thin, drop the key instead of
-lowering the bar.
+Thresholds live in the `BANDS` table in `judge.py`. Measurement code lives in
+`collect.py` and contains no output text.
 
 ### Commit and pull request titles
 
-Use a subject line on its own, with no body, footer or trailer. Write it in the
-imperative, in lower case, at 50 characters or fewer, covering one logical
-change. Allowed prefixes: `add`, `fix`, `rm`, `docs`, `test`, `perf`.
+Subject line only, no body or footer. Imperative, lower case, 50 characters or
+fewer, one logical change. Allowed prefixes: `add`, `fix`, `rm`, `docs`,
+`test`, `perf`.
 
 ```
 add commit gap detection
@@ -221,44 +165,28 @@ test em-dash ban
 
 ## Status
 
-Work in progress. Everything documented above is implemented and under test.
-What follows is not.
+Everything above is implemented and tested. The following is not.
 
-**Built and working**
+**Not built**
 
-- Measurement, with an explicit record of what could not be measured.
-- The scoring model: gates, six bands, refusal for repositories nothing can
-  read, and renormalisation over measured dimensions.
-- The content-planning layer that stops a course repeating itself.
-- 333 tests, `mypy --strict`, and CI across Python 3.11, 3.12 and 3.13.
+- Grammar-based line generation. Lines are drawn from a flat list, so about a
+  fifth of the sentences printed across ten test repositories also appear on
+  another repository's card.
+- Per-detector precision figures, and the rule that a low-confidence detector
+  may print a number but not prose.
+- Calibration against a reference population. Scores order within a band by
+  deduction only.
+- The leaderboard.
 
-**Not built yet**
+**Known gaps**
 
-- **The grammar engine.** Tasting lines are still drawn from a flat list, so
-  roughly a fifth of the sentences printed across ten repositories also appear
-  on another repository's card. This is the largest remaining piece of work.
-- **The precision floor.** No detector publishes a precision figure yet, and
-  nothing stops a low-confidence detector speaking in prose rather than only
-  printing a number.
-- **Calibration.** Scores order within a band by deduction, not against a
-  reference population, so there is no percentile behind the number.
-- **The leaderboard.** Not started.
-
-**Known gaps in what is built**
-
-- Eleven findings across the ten pinned repositories are measured and judged
-  and then never said, because a finding reserves every fact it might cite
-  before anything knows which sentence it will actually print.
-- The attribution floor that decides whether a repository can be scored at all
-  is a round number rather than a calibrated one.
-- The dependency gate tests whether a lockfile exists, not whether it agrees
-  with the manifest.
-
-**A note on the material.** The house rule for this project is that every
-tasting line is written by a person who meant it. The lines currently in
-`lines.py` were not, and are placeholder material pending a rewrite. The claims
-the tool makes about itself at runtime are narrower and are enforced by tests:
-no model, no network, and the only binary it can execute is git.
+- Eleven findings across the ten pinned test repositories are measured and
+  judged but never printed, because a finding reserves every fact it might cite
+  before the sentence is chosen.
+- The attribution threshold for refusing a score is not calibrated.
+- The dependency gate checks that a lockfile exists, not that it agrees with
+  the manifest.
+- Lines in `lines.py` are placeholder material pending a rewrite.
 
 ## Licence
 
