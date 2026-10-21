@@ -1515,11 +1515,65 @@ def _to_path(root: Path, rel: str) -> Path:
     return root.joinpath(*rel.split("/"))
 
 
+# Environment variables that point git at a different repository, or hand it a
+# program to run. Inherited from the caller they override cwd, so a GIT_DIR set
+# by a hook or a CI step would make the tool report an entirely different
+# project's history under the name of the one it was asked to taste.
+_GIT_ENV_STRIPPED: Final[tuple[str, ...]] = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_NAMESPACE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_CEILING_DIRECTORIES",
+    "GIT_CONFIG",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_PAGER",
+    "GIT_EDITOR",
+    "GIT_SEQUENCE_EDITOR",
+    "GIT_ASKPASS",
+    "GIT_SSH",
+    "GIT_SSH_COMMAND",
+    "GIT_PROXY_COMMAND",
+    "GIT_ATTR_SOURCE",
+)
+
+# Config that names a program for git to execute. Repository-local config is
+# attacker controlled: a tasted repository can set core.fsmonitor in its own
+# .git/config and git will run it during ls-files. Command line -c outranks
+# every config file, so these cannot be overridden by the repository.
+_GIT_HARDENING: Final[tuple[str, ...]] = (
+    "-c", "core.fsmonitor=false",
+    "-c", "core.hooksPath=/dev/null",
+    "-c", "core.pager=cat",
+    "-c", "core.editor=true",
+    "-c", "core.askPass=",
+    "-c", "core.sshCommand=false",
+    "-c", "diff.external=",
+    "-c", "log.showSignature=false",
+    "-c", "protocol.allow=never",
+    "-c", "uploadpack.packObjectsHook=",
+)
+
+
 def _git_env() -> dict[str, str]:
-    env = dict(os.environ)
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in _GIT_ENV_STRIPPED and not name.startswith("GIT_CONFIG_KEY")
+        and not name.startswith("GIT_CONFIG_VALUE")
+    }
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["LC_ALL"] = "C"
+    # Neither the machine's config nor the user's can change a measurement.
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    env["GIT_CONFIG_GLOBAL"] = os.devnull
+    env["GIT_PAGER"] = "cat"
     return env
 
 
@@ -1528,7 +1582,7 @@ def _run_git(root: Path, args: Sequence[str], timeout: float) -> tuple[int, str]
         return (-1, "")
     try:
         completed = subprocess.run(
-            ["git", *args],
+            ["git", *_GIT_HARDENING, *args],
             cwd=str(root),
             capture_output=True,
             text=True,
@@ -1617,6 +1671,7 @@ def _git_log(
         process = subprocess.Popen(
             [
                 "git",
+                *_GIT_HARDENING,
                 "log",
                 "--no-color",
                 "--date=short",

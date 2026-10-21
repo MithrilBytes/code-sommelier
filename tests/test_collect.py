@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import os
 import subprocess
 import tempfile
@@ -619,6 +620,87 @@ class DriftDeterminismTest(unittest.TestCase):
             manifest = collect(fixture.path).structure.manifests[0]
         self.assertTrue(manifest.drift)
         self.assertEqual(manifest.drift_reason, "counts disagree")
+
+
+class HostileRepositoryTest(unittest.TestCase):
+    """A repository being tasted is attacker controlled input.
+
+    Its .git/config is part of that input. Several git config keys name a
+    program for git to run, and git reads repository local config on almost
+    every command, so an unhardened tasting executes whatever the repository
+    asks for. core.fsmonitor fires during ls-files.
+    """
+
+    def test_repository_config_cannot_run_a_program(self) -> None:
+        fixtures.require_git()
+        with fixtures.Fixture("hostile") as fixture:
+            marker = fixture.path.parent / "executed"
+            fixtures.write_tree(fixture.path, {"a.py": "x = 1\n"})
+            fixtures.git_init(fixture.path)
+            fixtures.git_commit(fixture.path, "add a", day="2024-03-01")
+            for key in ("core.fsmonitor", "core.sshCommand", "diff.external"):
+                fixtures.run_git(
+                    ["config", key, f"touch {marker}"],
+                    fixture.path,
+                    fixtures.isolated_env(),
+                )
+            metrics = collect(fixture.path)
+            self.assertFalse(
+                marker.exists(),
+                f"the tasted repository got us to run its program via {key}",
+            )
+        self.assertTrue(metrics.git.is_repo)
+        self.assertGreater(metrics.git.commit_count, 0)
+
+    def test_the_environment_cannot_redirect_the_tasting(self) -> None:
+        """GIT_DIR outranks cwd, so an inherited one reports another project."""
+        fixtures.require_git()
+        with fixtures.Fixture("subject") as fixture, fixtures.Fixture("elsewhere") as other:
+            fixtures.write_tree(fixture.path, {"a.py": "x = 1\n"})
+            fixtures.git_init(fixture.path)
+            fixtures.git_commit(fixture.path, "add the subject", day="2024-03-01")
+            fixtures.write_tree(other.path, {"b.py": "y = 2\n"})
+            fixtures.git_init(other.path)
+            fixtures.git_commit(other.path, "add the other thing", day="2020-01-01")
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "GIT_DIR": str(other.path / ".git"),
+                    "GIT_WORK_TREE": str(other.path),
+                },
+            ):
+                metrics = collect(fixture.path)
+        self.assertEqual(metrics.git.last_commit_subject, "add the subject")
+        self.assertEqual(metrics.git.first_commit_date, "2024-03-01")
+
+    def test_every_git_call_carries_the_hardening(self) -> None:
+        """Static check, so a new call site cannot quietly skip it."""
+        source = (Path(__file__).resolve().parents[1] / "sommelier" / "collect.py")
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        sites = 0
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, "attr", None)
+            if name not in {"run", "Popen"} or not node.args:
+                continue
+            argv = node.args[0]
+            if not isinstance(argv, (ast.List, ast.Tuple)) or not argv.elts:
+                continue
+            first = argv.elts[0]
+            if not (isinstance(first, ast.Constant) and first.value == "git"):
+                continue
+            sites += 1
+            spread = [
+                e for e in argv.elts
+                if isinstance(e, ast.Starred)
+                and getattr(e.value, "id", None) == "_GIT_HARDENING"
+            ]
+            self.assertTrue(
+                spread,
+                f"collect.py:{node.lineno} invokes git without _GIT_HARDENING",
+            )
+        self.assertGreater(sites, 0, "found no git call sites to check")
 
 
 class ContainmentTest(unittest.TestCase):
