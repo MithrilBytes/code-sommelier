@@ -1,0 +1,29 @@
+# The stale pins this file exists to prevent were not a CVE. The three pinned
+# actions had drifted far enough behind that they still ran on node20, which
+# left security support in April 2026, and nothing in the repository noticed.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # One pull request for the lot, so a runtime bump is reviewed as a unit.
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      # The commit gate requires a subject line only, imperative, lower case,
+      # 50 characters or fewer, prefixed with one of the allowed verbs.
+      prefix: fix
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      dev:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: fix
