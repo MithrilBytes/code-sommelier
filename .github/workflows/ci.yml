@@ -7,7 +7,9 @@ on:
 
 # Actions are pinned to commit SHAs, not tags. A tag can be repointed at new
 # code by whoever controls the action's repository, and that has been used to
-# compromise CI in the wild.
+# compromise CI in the wild. Keep the pins current as well as immutable: the
+# v4 and v5 lines ran on node20, which stopped receiving security fixes in
+# April 2026.
 permissions:
   contents: read
 
@@ -20,16 +22,16 @@ jobs:
         python-version: ["3.11", "3.12", "3.13"]
     steps:
       # Full history: the commit message gate reads the log back to a baseline.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Cache the pinned repository corpus
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tests/corpus_cache
           key: corpus-${{ hashFiles('tests/corpus_manifest.json') }}
@@ -53,21 +55,21 @@ jobs:
   types:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       # Pinned: an unpinned install means CI runs whatever was published last.
       - name: Install the type checker
-        run: python3 -m pip install --quiet 'mypy==1.18.2'
+        run: python3 -m pip install --quiet 'mypy==2.4.1'
       - name: mypy --strict
         run: mypy --strict sommelier tests
 
   install:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       # The zero dependency claim is only true if a clean install proves it.
